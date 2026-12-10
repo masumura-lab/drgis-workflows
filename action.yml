@@ -1,0 +1,38 @@
+name: drgis
+description: 災害復興GISデータアーカイブのデータセットを検証し、配布ファイルを生成する
+inputs:
+  command:
+    description: "ci（validate + meta --check + build）/ validate / build / meta"
+    default: ci
+  root:
+    description: データセットのルート（metadata.yml があるフォルダ）
+    default: "."
+  out:
+    description: 配布ファイルの出力先（root からの相対パスも可）
+    default: dist
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: 依存パッケージをインストール
+      shell: bash
+      run: pip install -q -r "${{ github.action_path }}/requirements.txt"
+    - name: drgis ${{ inputs.command }}
+      shell: bash
+      env:
+        DRGIS: ${{ github.action_path }}/scripts/drgis.py
+        CMD: ${{ inputs.command }}
+        OUT: ${{ inputs.out }}
+      working-directory: ${{ inputs.root }}
+      run: |
+        if [ "$CMD" = "ci" ]; then
+          python "$DRGIS" validate
+          python "$DRGIS" meta --check
+          python "$DRGIS" build --out "$OUT"
+        elif [ "$CMD" = "build" ]; then
+          python "$DRGIS" build --out "$OUT"
+        else
+          python "$DRGIS" $CMD
+        fi
