@@ -1,7 +1,6 @@
 # 各データセットリポジトリから呼び出す共通ワークフロー（v1 タグ作成までは @main で参照）
 #   uses: masumura-lab/drgis-workflows/.github/workflows/dataset.yml@main
-# このリポジトリは非公開のまま、Settings → Actions → General → Access で
-# 「Accessible from repositories in the 'masumura-lab' organization」を選ぶと Org 内から使える。
+# このリポジトリは公開（非公開のワークフローは公開リポジトリから呼べないため）。
 name: drgis dataset
 
 on:
@@ -16,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # スクリプトはアクションとして取得する（非公開でも Access 設定で利用可能。トークン不要）
+      # スクリプトはアクションとして取得する（トークン不要）
       - uses: masumura-lab/drgis-workflows@main
         with:
           command: ci
