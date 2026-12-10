@@ -7,7 +7,7 @@
     "id": {"type": "string", "pattern": "^drgis-[a-z0-9]+(-[a-z0-9]+)+$", "description": "リポジトリ名と同じ"},
     "title": {"type": "object", "required": ["ja", "en"], "properties": {"ja": {"type": "string"}, "en": {"type": "string"}}},
     "description": {"type": "object", "required": ["ja"], "properties": {"ja": {"type": "string"}, "en": {"type": "string"}}},
-    "event": {"enum": ["kanto1923", "ww2", "noto2024", "tohoku2011", "iburi2018", "heavyrain2020"]},
+    "event": {"enum": ["kanto1923", "ww2", "noto2024", "tohoku2011", "iburi2018", "heavyrain2020", "kumamoto2026"]},
     "regions": {"type": "array", "minItems": 1, "items": {"type": "string"}},
     "period": {"type": "string"},
     "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
@@ -36,6 +36,17 @@
       "type": "array",
       "items": {"type": "object", "required": ["name", "type", "description"],
                 "properties": {"name": {"type": "string"}, "type": {"enum": ["string", "integer", "number", "date", "url", "boolean"]}, "description": {"type": "string"}, "unit": {"type": "string"}}}
+    },
+    "tables": {
+      "type": "array", "description": "空間データ以外の表（CSV, UTF-8）。GPKG に非空間テーブルとして入り、CSV としてもリリースに添付される",
+      "items": {"type": "object", "required": ["id", "path", "title", "columns"],
+                "properties": {"id": {"type": "string", "pattern": "^[a-z0-9_]+$"}, "path": {"type": "string", "pattern": "\\.csv$"}, "title": {"type": "string"},
+                               "description": {"type": "string"},
+                               "key": {"type": "array", "items": {"type": "string"}, "description": "行を一意に識別する列"},
+                               "lat_column": {"type": "string"}, "lon_column": {"type": "string"},
+                               "columns": {"type": "array", "minItems": 1,
+                                           "items": {"type": "object", "required": ["name", "type", "description"],
+                                                     "properties": {"name": {"type": "string"}, "type": {"enum": ["string", "integer", "number", "date", "url", "boolean"]}, "description": {"type": "string"}, "unit": {"type": "string"}}}}}}
     },
     "extra_assets": {"type": "array", "items": {"type": "object", "required": ["name", "description"]}},
     "related_maps": {"type": "array", "items": {"type": "object", "required": ["title", "url"]}},

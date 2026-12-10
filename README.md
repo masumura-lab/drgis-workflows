@@ -14,7 +14,11 @@
 ## 動き
 
 - push / プルリクエスト：metadata.yml とデータを検証し、配布ファイルを試しに生成する
-- リリース公開時：タグと version の一致を確認し、GeoPackage と GeoJSON をリリースに添付する。`SITE_DISPATCH_TOKEN` があれば dr_gis サイトに再ビルドを通知する
+- リリース公開時：タグと version の一致を確認し、GeoPackage と GeoJSON（表データがあれば CSV も）をリリースに添付する。`SITE_DISPATCH_TOKEN` があれば dr_gis サイトに再ビルドを通知する
+
+## 表データ（CSV）
+
+metadata.yml の `tables` に書いた CSV（UTF-8）も検証・配布します。列ごとに型（string / integer / number / date / url / boolean）と説明を書き、`key` で一意の列、`lat_column` / `lon_column` で緯度経度の列を指定できます。配布時は GeoPackage に非空間テーブルとして入り、Excel で開ける BOM 付き UTF-8 の CSV もリリースに添付されます。
 
 ## バージョン管理
 
