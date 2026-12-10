@@ -5,7 +5,7 @@
 
     python drgis.py validate          # metadata.yml とデータの検証
     python drgis.py build             # dist/ に配布ファイル（GPKG / GeoJSON）を生成
-    python drgis.py meta              # CITATION.cff と .zenodo.json を metadata.yml から生成
+    python drgis.py meta              # CITATION.cff・.zenodo.json・README の説明欄を metadata.yml から生成
     python drgis.py meta --check      # 生成済みファイルが最新か確認（CI用）
 """
 from __future__ import annotations
@@ -175,9 +175,81 @@ def zenodo_json(md: dict) -> str:
     return json.dumps(z, ensure_ascii=False, indent=2) + "\n"
 
 
+README_START = "<!-- drgis:metadata:start -->"
+README_END = "<!-- drgis:metadata:end -->"
+EVENTS = {"kanto1923": "関東大震災（1923年）", "ww2": "第二次世界大戦（戦災）", "noto2024": "令和6年能登半島地震",
+          "tohoku2011": "東日本大震災", "iburi2018": "平成30年北海道胆振東部地震", "heavyrain2020": "令和2年7月豪雨"}
+TYPES = {"string": "文字列", "integer": "整数", "number": "数値", "date": "日付", "url": "URL", "boolean": "真偽値"}
+
+
+def readme_block(md: dict) -> str:
+    def cell(v) -> str:
+        return str(v).replace("|", "\\|").replace("\n", " ").strip()
+
+    def creator(c: dict) -> str:
+        n = c.get("name") or f"{c['family_name']}{c['given_name']}"
+        return f"{n}（{c['affiliation']}）" if c.get("affiliation") else n
+
+    def paras(text: str) -> str:
+        return "\n\n".join(line.strip() for line in text.strip().splitlines() if line.strip())
+
+    L = [README_START, "<!-- この範囲は metadata.yml から自動生成されます。直接編集せず、metadata.yml を直して `drgis.py meta` を実行してください。 -->", ""]
+    L += ["## データの概要", "", paras(md["description"]["ja"]), ""]
+    L += ["| 項目 | 内容 |", "|---|---|",
+          f"| 対象災害 | {EVENTS.get(md['event'], md['event'])} |",
+          f"| 対象地域 | {'、'.join(md['regions'])} |"]
+    if md.get("period"):
+        L.append(f"| 対象時期 | {md['period']} |")
+    L += [f"| 座標系（正本・GeoPackage） | EPSG:{md['crs']}（GeoJSON は EPSG:4326） |",
+          f"| 版 | {md['version']} |",
+          f"| 作成者 | {'、'.join(creator(c) for c in md['creators'])} |",
+          f"| ライセンス | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja) |"]
+    if md.get("concept_doi"):
+        L.append(f"| DOI | [{md['concept_doi']}](https://doi.org/{md['concept_doi']}) |")
+    L.append("")
+    L += ["### ファイル", "", "| ファイル | 内容 | ジオメトリ |", "|---|---|---|"]
+    for f in md["files"]:
+        L.append(f"| `{md['id']}.gpkg` のレイヤー `{f['id']}` / `{md['id']}_{f['id']}.geojson` | {cell(f['title'])} | {f.get('geometry_type', '')} |")
+    for a in md.get("extra_assets") or []:
+        L.append(f"| `{a['name']}` | {cell(a['description'])} | ラスタ |")
+    L.append("")
+    L += ["## 元のデータ（出典資料）", ""]
+    for src in md["sources"]:
+        link = f" https://doi.org/{src['doi']}" if src.get("doi") else (f" {src['url']}" if src.get("url") else "")
+        L.append(f"- {src['text']}{link}")
+    L += ["", "## データ作成方法", "", paras(md["method"]), ""]
+    if md.get("accuracy"):
+        L += ["### 精度・利用上の注意", "", paras(md["accuracy"]), ""]
+    L += ["## 属性の定義", "", "| 列名 | 型 | 説明 |", "|---|---|---|"]
+    for a in md["attributes"]:
+        unit = f"（単位：{a['unit']}）" if a.get("unit") else ""
+        L.append(f"| `{a['name']}` | {TYPES.get(a['type'], a['type'])} | {cell(a['description'])}{unit} |")
+    L.append("")
+    if md.get("related_maps") or md.get("related_publications"):
+        L += ["## 関連情報", ""]
+        L += [f"- 地図：[{m['title']}]({m['url']})" for m in md.get("related_maps") or []]
+        L += [f"- 文献：{r['text']}" for r in md.get("related_publications") or []]
+        L.append("")
+    cite = md.get("citation_text", "")
+    L += ["## 引用", "", f"出典として{cite}と記載してください。論文等では CITATION.cff（GitHub の「Cite this repository」）または DOI を使ってください。" if cite else "CITATION.cff を参照してください。", "", README_END]
+    return "\n".join(L) + "\n"
+
+
+def readme_text(root: Path, md: dict) -> str:
+    path = root / "README.md"
+    cur = path.read_text(encoding="utf-8") if path.exists() else f"# {md['title']['ja']}\n\n"
+    block = readme_block(md)
+    if README_START in cur and README_END in cur:
+        head, rest = cur.split(README_START, 1)
+        tail = rest.split(README_END, 1)[1].lstrip("\n")
+        return head + block + ("\n" + tail if tail else "")
+    return cur.rstrip("\n") + "\n\n" + block
+
+
 def meta(root: Path, check: bool) -> int:
     md = load_metadata(root)
-    targets = {root / "CITATION.cff": citation_cff(md), root / ".zenodo.json": zenodo_json(md)}
+    targets = {root / "CITATION.cff": citation_cff(md), root / ".zenodo.json": zenodo_json(md),
+               root / "README.md": readme_text(root, md)}
     stale = []
     for path, content in targets.items():
         current = path.read_text(encoding="utf-8") if path.exists() else None
@@ -188,7 +260,7 @@ def meta(root: Path, check: bool) -> int:
                 path.write_text(content, encoding="utf-8")
                 print(f"wrote {path.name}")
     if stale:
-        print(f"::error::{', '.join(stale)} が metadata.yml と一致しません。`python drgis.py meta` を実行してコミットしてください")
+        print(f"::error::{', '.join(stale)} が metadata.yml と一致しません（README は自動生成欄のみ）。`python drgis.py meta` を実行してコミットしてください")
         return 1
     return 0
 
