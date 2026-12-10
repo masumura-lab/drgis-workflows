@@ -12,3 +12,17 @@ method: ダミー
 crs: 6668
 files: [{id: main, path: data/main.geojson, title: テスト, geometry_type: Polygon}]
 attributes: [{name: name, type: string, description: 名称}]
+tables:
+  - id: table
+    path: data/table.csv
+    title: テスト用の表
+    key: [code]
+    lat_column: lat
+    lon_column: lon
+    columns:
+      - {name: code, type: string, description: コード}
+      - {name: name, type: string, description: 名称}
+      - {name: count, type: integer, description: 件数}
+      - {name: date, type: date, description: 日付}
+      - {name: lat, type: number, description: 緯度}
+      - {name: lon, type: number, description: 経度}

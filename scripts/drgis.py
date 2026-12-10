@@ -11,11 +11,15 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import re
 import sys
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
+import pyogrio
 import yaml
 from jsonschema import Draft202012Validator
 
@@ -58,6 +62,8 @@ def validate(root: Path) -> int:
             errors.append(f"{label}: 地物が0件です")
         if gdf.crs is None:
             errors.append(f"{label}: 座標系が設定されていません")
+        elif gdf.crs.to_epsg() != md["crs"]:
+            warnings.append(f"{label}: 座標系 EPSG:{gdf.crs.to_epsg()} が metadata の crs {md['crs']} と異なります")
         invalid = (~gdf.geometry.is_valid).sum()
         if invalid:
             errors.append(f"{label}: 不正なジオメトリが {invalid} 件あります（make_valid で修正してください）")
@@ -75,7 +81,77 @@ def validate(root: Path) -> int:
             warnings.append(f"{label}: metadata にあるがデータにない列: {unused}")
         print(f"OK {label}: {len(gdf)} 件, CRS={gdf.crs.to_string() if gdf.crs else None}, 型={sorted(gtypes)}")
 
+    for spec in md.get("tables", []):
+        validate_table(root, spec, errors, warnings)
+
     return report(errors, warnings)
+
+
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def check_value(value: str, kind: str) -> bool:
+    if value == "":
+        return True
+    try:
+        if kind == "integer":
+            int(value)
+        elif kind == "number":
+            float(value)
+        elif kind == "date":
+            return bool(DATE_RE.match(value))
+        elif kind == "url":
+            return value.startswith(("https://", "http://"))
+        elif kind == "boolean":
+            return value.lower() in {"true", "false", "1", "0"}
+    except ValueError:
+        return False
+    return True
+
+
+def read_table(path: Path) -> pd.DataFrame:
+    """CSV を文字列のまま読む（UTF-8。BOM 付きも可）"""
+    return pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+
+
+def validate_table(root: Path, spec: dict, errors: list[str], warnings: list[str]) -> None:
+    label = spec["path"]
+    path = root / label
+    if not path.exists():
+        errors.append(f"{label}: ファイルがありません")
+        return
+    raw = path.read_bytes()
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        errors.append(f"{label}: UTF-8 として読めません（{e}）")
+        return
+    df = read_table(path)
+    if len(df) == 0:
+        errors.append(f"{label}: 行が0件です")
+    cols = list(df.columns)
+    documented = [c["name"] for c in spec["columns"]]
+    if missing := [c for c in cols if c not in documented]:
+        errors.append(f"{label}: columns に説明がない列: {missing}")
+    if unused := [c for c in documented if c not in cols]:
+        errors.append(f"{label}: columns にあるがデータにない列: {unused}")
+    for c in spec["columns"]:
+        if c["name"] not in df.columns:
+            continue
+        bad = [v for v in df[c["name"]] if not check_value(v, c["type"])]
+        if bad:
+            errors.append(f"{label}: 列 {c['name']} に型 {c['type']} でない値が {len(bad)} 件あります（例: {bad[0]!r}）")
+    if key := spec.get("key"):
+        dup = df.duplicated(subset=key).sum()
+        if dup:
+            errors.append(f"{label}: キー {key} が重複している行が {dup} 件あります")
+    lat, lon = spec.get("lat_column"), spec.get("lon_column")
+    if lat and lon and lat in df.columns and lon in df.columns:
+        xy = df[(df[lat] != "") & (df[lon] != "")]
+        bad = xy[~(xy[lat].astype(float).between(20, 46) & xy[lon].astype(float).between(122, 154))]
+        if len(bad):
+            errors.append(f"{label}: 日本の範囲外の緯度経度が {len(bad)} 件あります")
+    print(f"OK {label}: {len(df)} 行, {len(cols)} 列")
 
 
 def report(errors: list[str], warnings: list[str]) -> int:
@@ -103,7 +179,21 @@ def build(root: Path, out: Path) -> int:
         gj = out / f"{md['id']}_{layer}.geojson"
         gdf.to_crs(4326).to_file(gj, driver="GeoJSON", RFC7946="YES", COORDINATE_PRECISION=7)
         print(f"built {gj.name}")
-    print(f"built {gpkg.name} ({len(md['files'])} layers)")
+    for spec in md.get("tables", []):
+        df = read_table(root / spec["path"])
+        # GeoPackage: 非空間テーブルとして追加（数値の列は数値型にする）
+        typed = df.copy()
+        for c in spec["columns"]:
+            if c["type"] in ("integer", "number") and c["name"] in typed.columns:
+                num = pd.to_numeric(typed[c["name"]].replace("", None))
+                typed[c["name"]] = num.astype("Int64") if c["type"] == "integer" else num.astype(float)
+        pyogrio.write_dataframe(typed, gpkg, layer=spec["id"], driver="GPKG")
+        # CSV: Excel でも文字化けしないよう BOM 付き UTF-8 で出力
+        csv_out = out / f"{md['id']}_{spec['id']}.csv"
+        df.to_csv(csv_out, index=False, encoding="utf-8-sig", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
+        print(f"built {csv_out.name}")
+    n_layers = len(md["files"]) + len(md.get("tables", []))
+    print(f"built {gpkg.name} ({n_layers} layers)")
     (out / "metadata.json").write_text(json.dumps(md, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return 0
 
