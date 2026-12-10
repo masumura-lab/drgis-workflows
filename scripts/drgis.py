@@ -327,12 +327,9 @@ def readme_block(md: dict) -> str:
     L += ["", "## データ作成方法", "", paras(md["method"]), ""]
     if md.get("accuracy"):
         L += ["### 精度・利用上の注意", "", paras(md["accuracy"]), ""]
-    L += ["## 属性の定義", "", "### 空間データの属性" if md.get("tables") else "", "", "| 列名 | 型 | 説明 |", "|---|---|---|"] if md.get("tables") else ["## 属性の定義", "", "| 列名 | 型 | 説明 |", "|---|---|---|"]
-    for a in md["attributes"]:
-        unit = f"（単位：{a['unit']}）" if a.get("unit") else ""
-        L.append(f"| `{a['name']}` | {TYPES.get(a['type'], a['type'])} | {cell(a['description'])}{unit} |")
-    L.append("")
-    for tb in md.get("tables") or []:
+    tables = md.get("tables") or []
+    L += ["## 属性の定義", ""]
+    for tb in tables:
         L += [f"### 表「{tb['title']}」（`{tb['id']}`）の列", ""]
         if tb.get("description"):
             L += [paras(tb["description"]), ""]
@@ -343,6 +340,16 @@ def readme_block(md: dict) -> str:
             unit = f"（単位：{c['unit']}）" if c.get("unit") else ""
             L.append(f"| `{c['name']}` | {TYPES.get(c['type'], c['type'])} | {cell(c['description'])}{unit} |")
         L.append("")
+    if tables:
+        # 表があるときは、空間データの属性を表の後にファイル名つきの見出しで置く
+        fs = md["files"]
+        label = f"{fs[0]['title']}（`{fs[0]['id']}`）" if len(fs) == 1 else "空間データ（" + "、".join(f"`{f['id']}`" for f in fs) + "）"
+        L += [f"### {label}の属性", ""]
+    L += ["| 列名 | 型 | 説明 |", "|---|---|---|"]
+    for a in md["attributes"]:
+        unit = f"（単位：{a['unit']}）" if a.get("unit") else ""
+        L.append(f"| `{a['name']}` | {TYPES.get(a['type'], a['type'])} | {cell(a['description'])}{unit} |")
+    L.append("")
     if md.get("related_maps") or md.get("related_publications"):
         L += ["## 関連情報", ""]
         L += [f"- 地図：[{m['title']}]({m['url']})" for m in md.get("related_maps") or []]
