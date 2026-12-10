@@ -307,8 +307,19 @@ def readme_block(md: dict) -> str:
     for tb in md.get("tables") or []:
         L.append(f"| `{md['id']}.gpkg` のテーブル `{tb['id']}` / `{md['id']}_{tb['id']}.csv` | {cell(tb['title'])} | 表（CSV） |")
     for a in md.get("extra_assets") or []:
+        if a.get("url"):
+            continue
         L.append(f"| `{a['name']}` | {cell(a['description'])} | ラスタ |")
     L.append("")
+    separate = [a for a in md.get("extra_assets") or [] if a.get("url")]
+    if separate:
+        L += ["### 別の条件で提供するファイル", "", "次のファイルは CC BY 4.0 ではなく、それぞれの利用条件で提供しています。リリースや Zenodo には含みません。", ""]
+        for a in separate:
+            size = f"（{a['size']}）" if a.get("size") else ""
+            L.append(f"- [{a['name']}]({a['url']}){size}：{a['description']}")
+            if a.get("terms"):
+                L.append(f"  - 利用条件：{a['terms'].strip()}")
+        L.append("")
     L += ["## 元のデータ（出典資料）", ""]
     for src in md["sources"]:
         link = f" https://doi.org/{src['doi']}" if src.get("doi") else (f" {src['url']}" if src.get("url") else "")

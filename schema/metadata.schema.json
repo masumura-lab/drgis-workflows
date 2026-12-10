@@ -48,7 +48,7 @@
                                            "items": {"type": "object", "required": ["name", "type", "description"],
                                                      "properties": {"name": {"type": "string"}, "type": {"enum": ["string", "integer", "number", "date", "url", "boolean"]}, "description": {"type": "string"}, "unit": {"type": "string"}}}}}}
     },
-    "extra_assets": {"type": "array", "items": {"type": "object", "required": ["name", "description"]}},
+    "extra_assets": {"type": "array", "items": {"type": "object", "required": ["name", "description"], "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "url": {"type": "string", "pattern": "^https://"}, "size": {"type": "string"}, "terms": {"type": "string"}}}},
     "related_maps": {"type": "array", "items": {"type": "object", "required": ["title", "url"]}},
     "related_publications": {"type": "array", "items": {"type": "object", "required": ["text"]}},
     "keywords": {"type": "array", "items": {"type": "string"}}
