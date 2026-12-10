@@ -1,4 +1,4 @@
-# 各データセットリポジトリから呼び出す共通ワークフロー
+# 各データセットリポジトリから呼び出す共通ワークフロー（v1 タグ作成までは @main で参照）
 #   uses: masumura-lab/drgis-workflows/.github/workflows/dataset.yml@v1
 name: drgis dataset
 
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: masumura-lab/drgis-workflows
-          ref: v1
+          ref: main  # v1 タグを作成したら v1 に戻す
           path: _drgis
       - uses: actions/setup-python@v5
         with:
