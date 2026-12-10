@@ -1,0 +1,72 @@
+# 各データセットリポジトリから呼び出す共通ワークフロー
+#   uses: masumura-lab/drgis-workflows/.github/workflows/dataset.yml@v1
+name: drgis dataset
+
+on:
+  workflow_call:
+    secrets:
+      SITE_DISPATCH_TOKEN:
+        description: "dr_gis サイトの再ビルドを通知するためのトークン（任意）"
+        required: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: masumura-lab/drgis-workflows
+          ref: v1
+          path: _drgis
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: _drgis/requirements.txt
+      - run: pip install -r _drgis/requirements.txt
+      - name: metadata.yml とデータを検証
+        run: python _drgis/scripts/drgis.py validate
+      - name: CITATION.cff / .zenodo.json が最新か確認
+        run: python _drgis/scripts/drgis.py meta --check
+      - name: 配布ファイルを試しに生成
+        run: python _drgis/scripts/drgis.py build --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  release:
+    if: github.event_name == 'release'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      HAS_SITE_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: タグと metadata.yml の version が一致するか確認
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(python3 -c 'import yaml;print(yaml.safe_load(open("metadata.yml"))["version"])')"
+          if [ "$tag" != "$ver" ]; then
+            echo "::error::タグ v$tag と metadata.yml の version $ver が一致しません"; exit 1
+          fi
+      - name: 配布ファイルをリリースに添付
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.gpkg dist/*.geojson dist/metadata.json --clobber
+      - name: サイトに再ビルドを通知
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        if: env.HAS_SITE_TOKEN == 'true'
+        run: |
+          gh api repos/masumura-lab/dr_gis/dispatches \
+            -f event_type=dataset-released \
+            -f "client_payload[repo]=$GITHUB_REPOSITORY" \
+            -f "client_payload[tag]=$GITHUB_REF_NAME"

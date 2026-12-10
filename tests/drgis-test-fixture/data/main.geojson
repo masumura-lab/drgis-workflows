@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::6668"}},"features":[{"type":"Feature","properties":{"name":"A"},"geometry":{"type":"Polygon","coordinates":[[[139.78,35.69],[139.79,35.69],[139.79,35.70],[139.78,35.70],[139.78,35.69]]]}}]}

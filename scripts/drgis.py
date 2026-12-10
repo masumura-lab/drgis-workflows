@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""災害復興GISデータアーカイブ 共通ツール
+
+データセットリポジトリのルートで実行する。
+
+    python drgis.py validate          # metadata.yml とデータの検証
+    python drgis.py build             # dist/ に配布ファイル（GPKG / GeoJSON）を生成
+    python drgis.py meta              # CITATION.cff と .zenodo.json を metadata.yml から生成
+    python drgis.py meta --check      # 生成済みファイルが最新か確認（CI用）
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import geopandas as gpd
+import yaml
+from jsonschema import Draft202012Validator
+
+HERE = Path(__file__).resolve().parent
+SCHEMA_PATH = HERE.parent / "schema" / "metadata.schema.json"
+ZENODO_COMMUNITY = "drgis-archive"  # Zenodoコミュニティ作成後に確定させる
+SITE_BASE = "https://masumura-lab.jp/dr_gis/datasets"
+
+
+def load_metadata(root: Path) -> dict:
+    with open(root / "metadata.yml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+# ---------------------------------------------------------------- validate
+def validate(root: Path) -> int:
+    errors: list[str] = []
+    warnings: list[str] = []
+    md = load_metadata(root)
+
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    for e in sorted(Draft202012Validator(schema).iter_errors(md), key=str):
+        loc = "/".join(str(p) for p in e.absolute_path) or "(root)"
+        errors.append(f"metadata.yml {loc}: {e.message}")
+    if errors:
+        return report(errors, warnings)
+
+    if root.name != md["id"]:
+        warnings.append(f"リポジトリ名 {root.name} と metadata の id {md['id']} が一致しません")
+
+    documented = {a["name"] for a in md.get("attributes", [])}
+    for spec in md["files"]:
+        path = root / spec["path"]
+        if not path.exists():
+            errors.append(f"{spec['path']}: ファイルがありません")
+            continue
+        gdf = gpd.read_file(path)
+        label = spec["path"]
+        if len(gdf) == 0:
+            errors.append(f"{label}: 地物が0件です")
+        if gdf.crs is None:
+            errors.append(f"{label}: 座標系が設定されていません")
+        invalid = (~gdf.geometry.is_valid).sum()
+        if invalid:
+            errors.append(f"{label}: 不正なジオメトリが {invalid} 件あります（make_valid で修正してください）")
+        empty = gdf.geometry.is_empty.sum() + gdf.geometry.isna().sum()
+        if empty:
+            errors.append(f"{label}: 空のジオメトリが {empty} 件あります")
+        gtypes = set(gdf.geom_type.dropna().unique())
+        expected = spec.get("geometry_type")
+        if expected and not gtypes <= {expected, "Multi" + expected}:
+            errors.append(f"{label}: ジオメトリ型が {sorted(gtypes)} です（metadata では {expected}）")
+        cols = set(gdf.columns) - {"geometry"}
+        if missing := sorted(cols - documented):
+            errors.append(f"{label}: metadata の attributes に説明がない列: {missing}")
+        if unused := sorted(documented - cols):
+            warnings.append(f"{label}: metadata にあるがデータにない列: {unused}")
+        print(f"OK {label}: {len(gdf)} 件, CRS={gdf.crs.to_string() if gdf.crs else None}, 型={sorted(gtypes)}")
+
+    return report(errors, warnings)
+
+
+def report(errors: list[str], warnings: list[str]) -> int:
+    for w in warnings:
+        print(f"::warning::{w}")
+    for e in errors:
+        print(f"::error::{e}")
+    print(f"検証結果: エラー {len(errors)} 件, 警告 {len(warnings)} 件")
+    return 1 if errors else 0
+
+
+# ------------------------------------------------------------------- build
+def build(root: Path, out: Path) -> int:
+    md = load_metadata(root)
+    out.mkdir(parents=True, exist_ok=True)
+    gpkg = out / f"{md['id']}.gpkg"
+    if gpkg.exists():
+        gpkg.unlink()
+    for spec in md["files"]:
+        gdf = gpd.read_file(root / spec["path"])
+        layer = spec["id"]
+        # GeoPackage: 正本の座標系のまま、ファイル単位でレイヤーにする
+        gdf.to_file(gpkg, layer=layer, driver="GPKG")
+        # GeoJSON: RFC 7946 に合わせて WGS84 (EPSG:4326) で出力
+        gj = out / f"{md['id']}_{layer}.geojson"
+        gdf.to_crs(4326).to_file(gj, driver="GeoJSON", RFC7946="YES", COORDINATE_PRECISION=7)
+        print(f"built {gj.name}")
+    print(f"built {gpkg.name} ({len(md['files'])} layers)")
+    (out / "metadata.json").write_text(json.dumps(md, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    return 0
+
+
+# -------------------------------------------------------------------- meta
+def citation_cff(md: dict) -> str:
+    authors = []
+    for c in md["creators"]:
+        a = {"name": c["name"]} if "family_name" not in c else {
+            "family-names": c["family_name"], "given-names": c["given_name"]}
+        if c.get("affiliation"):
+            a["affiliation"] = c["affiliation"]
+        if c.get("orcid"):
+            a["orcid"] = f"https://orcid.org/{c['orcid']}"
+        authors.append(a)
+    cff = {
+        "cff-version": "1.2.0",
+        "message": "このデータを利用する場合は、以下のとおり引用してください。",
+        "type": "dataset",
+        "title": md["title"]["ja"],
+        "abstract": md["description"]["ja"].strip(),
+        "authors": authors,
+        "version": md["version"],
+        "date-released": str(md["release_date"]),
+        "license": md["license"],
+        "keywords": md.get("keywords", []),
+        "url": f"{SITE_BASE}/{md['id']}/",
+        "repository-code": f"https://github.com/masumura-lab/{md['id']}",
+    }
+    if md.get("concept_doi"):
+        cff["doi"] = md["concept_doi"]
+    header = "# このファイルは metadata.yml から自動生成されます。直接編集しないでください。\n"
+    return header + yaml.safe_dump(cff, allow_unicode=True, sort_keys=False)
+
+
+def zenodo_json(md: dict) -> str:
+    creators = []
+    for c in md["creators"]:
+        name = f"{c['family_name']}, {c['given_name']}" if "family_name" in c else c["name"]
+        z = {"name": name}
+        if c.get("affiliation"):
+            z["affiliation"] = c["affiliation"]
+        if c.get("orcid"):
+            z["orcid"] = c["orcid"]
+        creators.append(z)
+    def paras(text: str) -> str:
+        return "".join(f"<p>{line.strip()}</p>" for line in text.strip().splitlines() if line.strip())
+
+    desc = paras(md["description"]["ja"])
+    if md["description"].get("en"):
+        desc += paras(md["description"]["en"])
+    srcs = "".join(f"<li>{s['text']}</li>" for s in md.get("sources", []))
+    if srcs:
+        desc += f"<h4>出典資料 / Sources</h4><ul>{srcs}</ul>"
+    related = [{"identifier": f"https://doi.org/{s['doi']}", "relation": "isDerivedFrom", "resource_type": "publication"}
+               for s in md.get("sources", []) if s.get("doi")]
+    related.append({"identifier": f"{SITE_BASE}/{md['id']}/", "relation": "isDocumentedBy", "resource_type": "other"})
+    z = {
+        "upload_type": "dataset",
+        "title": f"{md['title']['ja']} / {md['title']['en']}",
+        "description": desc,
+        "creators": creators,
+        "license": md["license"].lower(),
+        "keywords": md.get("keywords", []),
+        "language": "jpn",
+        "communities": [{"identifier": ZENODO_COMMUNITY}],
+        "related_identifiers": related,
+    }
+    return json.dumps(z, ensure_ascii=False, indent=2) + "\n"
+
+
+def meta(root: Path, check: bool) -> int:
+    md = load_metadata(root)
+    targets = {root / "CITATION.cff": citation_cff(md), root / ".zenodo.json": zenodo_json(md)}
+    stale = []
+    for path, content in targets.items():
+        current = path.read_text(encoding="utf-8") if path.exists() else None
+        if current != content:
+            if check:
+                stale.append(path.name)
+            else:
+                path.write_text(content, encoding="utf-8")
+                print(f"wrote {path.name}")
+    if stale:
+        print(f"::error::{', '.join(stale)} が metadata.yml と一致しません。`python drgis.py meta` を実行してコミットしてください")
+        return 1
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("command", choices=["validate", "build", "meta"])
+    p.add_argument("--root", default=".", type=Path)
+    p.add_argument("--out", default="dist", type=Path)
+    p.add_argument("--check", action="store_true")
+    a = p.parse_args()
+    root = a.root.resolve()
+    if a.command == "validate":
+        return validate(root)
+    if a.command == "build":
+        return build(root, a.out)
+    return meta(root, a.check)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,14 @@
+id: drgis-test-fixture
+title: {ja: テスト用データ, en: Test fixture}
+description: {ja: 共通ワークフローの動作確認用のダミーデータです。}
+event: kanto1923
+regions: [東京市]
+version: 0.0.1
+release_date: "2026-12-10"
+creators: [{family_name: 益邑, given_name: 明伸, affiliation: 東京都立大学}]
+license: CC-BY-4.0
+sources: [{text: ダミー}]
+method: ダミー
+crs: 6668
+files: [{id: main, path: data/main.geojson, title: テスト, geometry_type: Polygon}]
+attributes: [{name: name, type: string, description: 名称}]
