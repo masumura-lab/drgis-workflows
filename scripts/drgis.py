@@ -304,6 +304,8 @@ def readme_block(md: dict) -> str:
     L += ["### ファイル", "", "| ファイル | 内容 | ジオメトリ |", "|---|---|---|"]
     for f in md["files"]:
         L.append(f"| `{md['id']}.gpkg` のレイヤー `{f['id']}` / `{md['id']}_{f['id']}.geojson` | {cell(f['title'])} | {f.get('geometry_type', '')} |")
+    for tb in md.get("tables") or []:
+        L.append(f"| `{md['id']}.gpkg` のテーブル `{tb['id']}` / `{md['id']}_{tb['id']}.csv` | {cell(tb['title'])} | 表（CSV） |")
     for a in md.get("extra_assets") or []:
         L.append(f"| `{a['name']}` | {cell(a['description'])} | ラスタ |")
     L.append("")
@@ -314,11 +316,22 @@ def readme_block(md: dict) -> str:
     L += ["", "## データ作成方法", "", paras(md["method"]), ""]
     if md.get("accuracy"):
         L += ["### 精度・利用上の注意", "", paras(md["accuracy"]), ""]
-    L += ["## 属性の定義", "", "| 列名 | 型 | 説明 |", "|---|---|---|"]
+    L += ["## 属性の定義", "", "### 空間データの属性" if md.get("tables") else "", "", "| 列名 | 型 | 説明 |", "|---|---|---|"] if md.get("tables") else ["## 属性の定義", "", "| 列名 | 型 | 説明 |", "|---|---|---|"]
     for a in md["attributes"]:
         unit = f"（単位：{a['unit']}）" if a.get("unit") else ""
         L.append(f"| `{a['name']}` | {TYPES.get(a['type'], a['type'])} | {cell(a['description'])}{unit} |")
     L.append("")
+    for tb in md.get("tables") or []:
+        L += [f"### 表「{tb['title']}」（`{tb['id']}`）の列", ""]
+        if tb.get("description"):
+            L += [paras(tb["description"]), ""]
+        if tb.get("key"):
+            L += [f"行を一意に識別する列：{'、'.join(f'`{k}`' for k in tb['key'])}", ""]
+        L += ["| 列名 | 型 | 説明 |", "|---|---|---|"]
+        for c in tb["columns"]:
+            unit = f"（単位：{c['unit']}）" if c.get("unit") else ""
+            L.append(f"| `{c['name']}` | {TYPES.get(c['type'], c['type'])} | {cell(c['description'])}{unit} |")
+        L.append("")
     if md.get("related_maps") or md.get("related_publications"):
         L += ["## 関連情報", ""]
         L += [f"- 地図：[{m['title']}]({m['url']})" for m in md.get("related_maps") or []]
