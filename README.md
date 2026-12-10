@@ -32,7 +32,7 @@ metadata.yml の `tables` に書いた CSV（UTF-8）も検証・配布します
 
 ```bash
 pip install -r requirements.txt
-cd ../drgis-kanto1923-landreadjustment
+cd ../drgis-1923-great-kanto-eq-landreadjustment
 python ../drgis-workflows/scripts/drgis.py validate
 python ../drgis-workflows/scripts/drgis.py meta
 python ../drgis-workflows/scripts/drgis.py build

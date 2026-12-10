@@ -47,6 +47,8 @@ def validate(root: Path) -> int:
     if errors:
         return report(errors, warnings)
 
+    if not md["id"].startswith(f"drgis-{md['event']}-"):
+        errors.append(f"id {md['id']} が event {md['event']} と一致しません（drgis-{md['event']}-テーマ の形にしてください）")
     if root.name != md["id"]:
         warnings.append(f"リポジトリ名 {root.name} と metadata の id {md['id']} が一致しません")
 
@@ -267,8 +269,10 @@ def zenodo_json(md: dict) -> str:
 
 README_START = "<!-- drgis:metadata:start -->"
 README_END = "<!-- drgis:metadata:end -->"
-EVENTS = {"kanto1923": "関東大震災（1923年）", "ww2": "第二次世界大戦（戦災）", "noto2024": "令和6年能登半島地震",
-          "tohoku2011": "東日本大震災", "iburi2018": "平成30年北海道胆振東部地震", "heavyrain2020": "令和2年7月豪雨"}
+EVENTS = {"1923-great-kanto-eq": "関東大震災（1923年）", "1945-ww2": "第二次世界大戦（戦災）",
+          "2011-great-east-japan-eq": "東日本大震災（2011年）", "2016-kumamoto-eq": "熊本地震（2016年）", "2026-kumamoto-eq": "熊本地震（2026年）",
+          "2018-hokkaido-iburi-eq": "平成30年北海道胆振東部地震（2018年）", "2020-july-heavy-rain": "令和2年7月豪雨（2020年）",
+          "2024-noto-peninsula-eq": "令和6年能登半島地震（2024年）"}
 TYPES = {"string": "文字列", "integer": "整数", "number": "数値", "date": "日付", "url": "URL", "boolean": "真偽値"}
 
 

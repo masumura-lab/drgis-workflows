@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: テスト用データを作業ディレクトリへコピー
-        run: cp -r tests/drgis-test-fixture /tmp/fixture
+        run: cp -r tests/drgis-1923-great-kanto-eq-testfixture /tmp/fixture
       - name: CITATION.cff / .zenodo.json を生成（テスト用）
         run: |
           pip install -q -r requirements.txt

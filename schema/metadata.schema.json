@@ -4,10 +4,10 @@
   "type": "object",
   "required": ["id", "title", "description", "event", "regions", "version", "release_date", "creators", "license", "sources", "method", "crs", "files", "attributes"],
   "properties": {
-    "id": {"type": "string", "pattern": "^drgis-[a-z0-9]+(-[a-z0-9]+)+$", "description": "リポジトリ名と同じ"},
+    "id": {"type": "string", "pattern": "^drgis-[0-9]{4}-[a-z0-9]+(-[a-z0-9]+)+$", "description": "リポジトリ名と同じ。drgis-{event}-{テーマ}"},
     "title": {"type": "object", "required": ["ja", "en"], "properties": {"ja": {"type": "string"}, "en": {"type": "string"}}},
     "description": {"type": "object", "required": ["ja"], "properties": {"ja": {"type": "string"}, "en": {"type": "string"}}},
-    "event": {"enum": ["kanto1923", "ww2", "noto2024", "tohoku2011", "iburi2018", "heavyrain2020", "kumamoto2026"]},
+    "event": {"enum": ["1923-great-kanto-eq", "1945-ww2", "2011-great-east-japan-eq", "2016-kumamoto-eq", "2018-hokkaido-iburi-eq", "2020-july-heavy-rain", "2024-noto-peninsula-eq", "2026-kumamoto-eq"], "description": "災害コード：西暦-英語名（小文字・ハイフン区切り）"},
     "regions": {"type": "array", "minItems": 1, "items": {"type": "string"}},
     "period": {"type": "string"},
     "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},

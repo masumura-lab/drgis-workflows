@@ -1,7 +1,7 @@
-id: drgis-test-fixture
+id: drgis-1923-great-kanto-eq-testfixture
 title: {ja: テスト用データ, en: Test fixture}
 description: {ja: 共通ワークフローの動作確認用のダミーデータです。}
-event: kanto1923
+event: 1923-great-kanto-eq
 regions: [東京市]
 version: 0.0.1
 release_date: "2026-12-10"
