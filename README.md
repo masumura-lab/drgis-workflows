@@ -15,6 +15,7 @@
 
 - push / プルリクエスト：metadata.yml とデータを検証し、配布ファイルを試しに生成する
 - リリース公開時：タグと version の一致を確認し、GeoPackage と GeoJSON（表データがあれば CSV も）をリリースに添付する。`SITE_DISPATCH_TOKEN` があれば dr_gis サイトに再ビルドを通知する
+- 自動リリース（任意）：呼び出し側で `with: auto_release: true` を指定すると、main への push（PR のマージ）のたびに metadata.yml の `version` を確認し、`v{version}` のタグがまだなければタグとリリースを作って配布ファイルを添付する。リリースノートは CHANGELOG.md の該当版の項目。Zenodo 連携をしていれば新しい版も自動で登録される。version を上げない PR（説明の修正など）ではリリースされない。既定は false（未公開のデータセットが意図せず公開されないように）
 
 ## 表データ（CSV）
 

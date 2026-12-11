@@ -5,6 +5,11 @@ name: drgis dataset
 
 on:
   workflow_call:
+    inputs:
+      auto_release:
+        description: "main への push（PR のマージ）で metadata.yml の version に対応するタグがまだなければ、自動でリリースを作る"
+        type: boolean
+        default: false
     secrets:
       SITE_DISPATCH_TOKEN:
         description: "dr_gis サイトの再ビルドを通知するためのトークン（任意）"
@@ -59,3 +64,62 @@ jobs:
             -f event_type=dataset-released \
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[tag]=$GITHUB_REF_NAME"
+
+  # PR のマージ（main への push）で version が上がっていたら、タグ・リリース・配布ファイルを自動で作る。
+  # GITHUB_TOKEN で作ったリリースは上の release ジョブを起動しないため、ファイルの添付もここで行う。
+  # Zenodo 連携（Webhook）はこのリリースでも新しい版を登録する。
+  auto-release:
+    if: inputs.auto_release && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      HAS_SITE_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: version とタグの有無を確認
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="$(grep -E '^version:' metadata.yml | awk '{print $2}' | tr -d '"')"
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+          if gh release view "v$ver" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/v$ver" >/dev/null 2>&1; then
+            echo "v$ver は作成済みのため、リリースしません"; echo "create=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "create=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.create == 'true'
+        with:
+          name: dist
+          path: dist
+      - name: CHANGELOG からリリースノートを作る
+        if: steps.ver.outputs.create == 'true'
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          ver="${TAG#v}"
+          awk -v v="$ver" '$0 ~ "^## " { if (f) exit; if (index($0, "## " v) == 1) { f=1; next } } f' CHANGELOG.md > notes.md 2>/dev/null || true
+          [ -s notes.md ] || echo "$TAG" > notes.md
+          cat notes.md
+      - name: リリースを作成して配布ファイルを添付
+        if: steps.ver.outputs.create == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --latest \
+            dist/*.gpkg dist/*.geojson dist/*.csv dist/metadata.json
+      - name: サイトに再ビルドを通知
+        if: steps.ver.outputs.create == 'true' && env.HAS_SITE_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          gh api repos/masumura-lab/dr_gis/dispatches \
+            -f event_type=dataset-released \
+            -f "client_payload[repo]=$GITHUB_REPOSITORY" \
+            -f "client_payload[tag]=$TAG"
