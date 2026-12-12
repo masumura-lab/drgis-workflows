@@ -313,7 +313,7 @@ def readme_block(md: dict) -> str:
     L.append("")
     separate = [a for a in md.get("extra_assets") or [] if a.get("url")]
     if separate:
-        L += ["### 別の条件で提供するファイル", "", "次のファイルは CC BY 4.0 ではなく、それぞれの利用条件で提供しています。リリースや Zenodo には含みません。", ""]
+        L += ["### 別に提供するファイル", "", "次のファイルはサイズや利用条件の理由でリリースや Zenodo には含めず、別に提供しています。利用条件はファイルごとに示します。", ""]
         for a in separate:
             size = f"（{a['size']}）" if a.get("size") else ""
             L.append(f"- [{a['name']}]({a['url']}){size}：{a['description']}")
