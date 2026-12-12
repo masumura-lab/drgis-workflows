@@ -54,7 +54,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "CSV から派生ファイル（GeoJSON・集計など）を作り直す"
+          git commit -q -m "CSV から派生ファイル（GeoJSON・集計など）を作り直す [skip ci]"
           git push origin "HEAD:${GITHUB_HEAD_REF}"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "::notice::派生ファイルを作り直して PR のブランチにコミットしました"

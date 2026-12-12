@@ -29,7 +29,7 @@ metadata.yml の `tables` に書いた CSV（UTF-8）も検証・配布します
 - `python scripts/derive.py --check`：派生ファイルが CSV と一致するか確かめる（一致しなければ終了コード 1）
 
 同じリポジトリのブランチからのプルリクエストでは、ワークフローの `derive` ジョブが `derive.py` を実行し、変わったファイルを PR のブランチにコミットしてから検証します。[地図エディタ（drgis-editor）](https://github.com/masumura-lab/drgis-editor)は CSV だけを書き換えるので、GeoJSON・集計はこれで揃います。push とフォークからの PR では `--check` だけを行います。追加のパッケージが要る場合は `scripts/requirements.txt` に書きます。
-GITHUB_TOKEN によるコミットでは新しいワークフローが起動しないため、作り直した版の検証は同じ実行の `validate` ジョブで行います。
+このコミットには `[skip ci]` を付けて新しいワークフローを起動させず、作り直した版の検証は同じ実行の `validate` ジョブで行います。
 
 ## バージョン管理
 
