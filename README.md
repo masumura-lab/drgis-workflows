@@ -21,6 +21,16 @@
 
 metadata.yml の `tables` に書いた CSV（UTF-8）も検証・配布します。列ごとに型（string / integer / number / date / url / boolean）と説明を書き、`key` で一意の列、`lat_column` / `lon_column` で緯度経度の列を指定できます。配布時は GeoPackage に非空間テーブルとして入り、Excel で開ける BOM 付き UTF-8 の CSV もリリースに添付されます。
 
+## 派生ファイルの作り直し（scripts/derive.py）
+
+原本の CSV から GeoJSON や集計 CSV を作るデータセット（仮設住宅・仮設施設など、更新が続くもの）は、リポジトリに `scripts/derive.py` を置きます。
+
+- `python scripts/derive.py`：派生ファイルを書き出す
+- `python scripts/derive.py --check`：派生ファイルが CSV と一致するか確かめる（一致しなければ終了コード 1）
+
+同じリポジトリのブランチからのプルリクエストでは、ワークフローの `derive` ジョブが `derive.py` を実行し、変わったファイルを PR のブランチにコミットしてから検証します。[地図エディタ（drgis-editor）](https://github.com/masumura-lab/drgis-editor)は CSV だけを書き換えるので、GeoJSON・集計はこれで揃います。push とフォークからの PR では `--check` だけを行います。追加のパッケージが要る場合は `scripts/requirements.txt` に書きます。
+GITHUB_TOKEN によるコミットでは新しいワークフローが起動しないため、作り直した版の検証は同じ実行の `validate` ジョブで行います。
+
 ## バージョン管理
 
 データセット側は `@v1` タグで参照します（v1 タグを作るまでは暫定で `@main`）。
