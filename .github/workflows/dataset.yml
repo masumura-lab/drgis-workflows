@@ -16,10 +16,57 @@ on:
         required: false
 
 jobs:
+  # データセットに scripts/derive.py（原本の CSV から GeoJSON・集計 CSV などを作り直すスクリプト）があれば、
+  # 同じリポジトリのブランチからの PR で実行し、変わったファイルを PR のブランチにコミットする。
+  # 地図エディタ（drgis-editor）は CSV だけを書き換えるため、派生ファイルはここで揃える。
+  # （このジョブは常に実行して、後続のジョブがスキップされないようにする）
+  derive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          ref: ${{ github.head_ref }}
+      - name: scripts/derive.py の有無を確認
+        id: has
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          if [ -f scripts/derive.py ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v5
+        if: steps.has.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+      - name: 派生ファイルを作り直す
+        if: steps.has.outputs.run == 'true'
+        run: |
+          if [ -f scripts/requirements.txt ]; then pip install -q -r scripts/requirements.txt; fi
+          python scripts/derive.py
+      - name: 変わったファイルを PR のブランチにコミット
+        id: commit
+        if: steps.has.outputs.run == 'true'
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then echo "派生ファイルは最新です"; exit 0; fi
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "CSV から派生ファイル（GeoJSON・集計など）を作り直す [skip ci]"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "::notice::派生ファイルを作り直して PR のブランチにコミットしました"
+
   validate:
+    needs: derive
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # derive がコミットした場合はその版を検証する
+          ref: ${{ needs.derive.outputs.sha }}
       # スクリプトはアクションとして取得する（トークン不要）
       - uses: masumura-lab/drgis-workflows@main
         with:

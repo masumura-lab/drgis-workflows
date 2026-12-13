@@ -2,7 +2,7 @@ name: drgis
 description: 災害復興GISデータアーカイブのデータセットを検証し、配布ファイルを生成する
 inputs:
   command:
-    description: "ci（validate + meta --check + build）/ validate / build / meta"
+    description: "ci（derive --check + validate + meta --check + build）/ validate / build / meta"
     default: ci
   root:
     description: データセットのルート（metadata.yml があるフォルダ）
@@ -28,6 +28,10 @@ runs:
       working-directory: ${{ inputs.root }}
       run: |
         if [ "$CMD" = "ci" ]; then
+          if [ -f scripts/derive.py ]; then
+            if [ -f scripts/requirements.txt ]; then pip install -q -r scripts/requirements.txt; fi
+            python scripts/derive.py --check
+          fi
           python "$DRGIS" validate
           python "$DRGIS" meta --check
           python "$DRGIS" build --out "$OUT"
